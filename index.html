@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --accent: #e94560;
+    --accent2: #0f3460;
+    --text: #eee;
+    --muted: #999;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .container {
+    background: var(--card);
+    border-radius: 24px;
+    padding: 48px 40px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    min-width: 380px;
+  }
+  .tabs {
+    display: flex;
+    gap: 6px;
+    background: var(--bg);
+    border-radius: 12px;
+    padding: 4px;
+    margin-bottom: 36px;
+  }
+  .tab {
+    flex: 1;
+    padding: 10px 8px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: all 0.2s;
+  }
+  .tab.active {
+    background: var(--accent);
+    color: #fff;
+  }
+  .tab:hover:not(.active) { color: var(--text); }
+  .timer {
+    position: relative;
+    width: 260px;
+    height: 260px;
+    margin: 0 auto 32px;
+  }
+  .timer svg { transform: rotate(-90deg); }
+  .timer-bg { fill: none; stroke: var(--accent2); stroke-width: 8; }
+  .timer-fg {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke-dashoffset 1s linear;
+  }
+  .time-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 56px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 2px;
+  }
+  .controls {
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    margin-bottom: 24px;
+  }
+  .btn {
+    padding: 12px 28px;
+    border: none;
+    border-radius: 28px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover { background: #d63850; }
+  .btn-secondary { background: var(--accent2); color: var(--text); }
+  .btn-secondary:hover { background: #1a4a7a; }
+  .sessions {
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .sessions span { color: var(--accent); font-weight: 700; font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="tabs">
+    <button class="tab active" data-mode="work">工作 25分钟</button>
+    <button class="tab" data-mode="short">短休 5分钟</button>
+    <button class="tab" data-mode="long">长休 15分钟</button>
+  </div>
+
+  <div class="timer">
+    <svg width="260" height="260" viewBox="0 0 260 260">
+      <circle class="timer-bg" cx="130" cy="130" r="120"/>
+      <circle class="timer-fg" id="progress" cx="130" cy="130" r="120"
+        stroke-dasharray="753.98" stroke-dashoffset="0"/>
+    </svg>
+    <div class="time-display" id="time">25:00</div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-primary" id="startBtn">开始</button>
+    <button class="btn btn-secondary" id="resetBtn">重置</button>
+  </div>
+
+  <div class="sessions">
+    已完成 <span id="count">0</span> 个番茄
+  </div>
+</div>
+
+<script>
+  const CIRCUMFERENCE = 2 * Math.PI * 120; // ~753.98
+
+  const MODES = {
+    work: { label: '工作', minutes: 25 },
+    short: { label: '短休', minutes: 5 },
+    long: { label: '长休', minutes: 15 }
+  };
+
+  let currentMode = 'work';
+  let totalSeconds = MODES.work.minutes * 60;
+  let remaining = totalSeconds;
+  let timerId = null;
+  let running = false;
+  let sessionCount = 0;
+
+  const $time = document.getElementById('time');
+  const $progress = document.getElementById('progress');
+  const $startBtn = document.getElementById('startBtn');
+  const $resetBtn = document.getElementById('resetBtn');
+  const $count = document.getElementById('count');
+  const $tabs = document.querySelectorAll('.tab');
+
+  function format(sec) {
+    const m = Math.floor(sec / 60).toString().padStart(2, '0');
+    const s = (sec % 60).toString().padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function updateDisplay() {
+    $time.textContent = format(remaining);
+    const offset = CIRCUMFERENCE * (1 - remaining / totalSeconds);
+    $progress.style.strokeDashoffset = offset;
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    totalSeconds = MODES[mode].minutes * 60;
+    remaining = totalSeconds;
+    stopTimer();
+    running = false;
+    $startBtn.textContent = '开始';
+    updateDisplay();
+    $progress.style.strokeDashoffset = 0;
+
+    $tabs.forEach(t => t.classList.toggle('active', t.dataset.mode === mode));
+  }
+
+  function stopTimer() {
+    if (timerId) { clearInterval(timerId); timerId = null; }
+  }
+
+  function tick() {
+    if (remaining <= 0) return;
+    remaining--;
+    updateDisplay();
+    if (remaining === 0) {
+      stopTimer();
+      running = false;
+      $startBtn.textContent = '开始';
+      if (currentMode === 'work') {
+        sessionCount++;
+        $count.textContent = sessionCount;
+      }
+      notify();
+    }
+  }
+
+  function notify() {
+    const label = MODES[currentMode].label;
+    document.title = `⏰ ${label} 时间到！`;
+    try {
+      new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACAf39/f4B/f3+AgH9/f3+Af39/gIB/f3+AgH9/f3+Af39/gIB/f3+AgH9/f3+Af39/gIB/f3+AgH9/f3+Af39/gIB/f3+AgH9/f3+Af39/gA==').play();
+    } catch(e) {}
+    if (Notification.permission === 'granted') {
+      new Notification('番茄钟', { body: `⏰ ${label} 时间到！` });
+    }
+  }
+
+  function toggle() {
+    if (running) {
+      stopTimer();
+      running = false;
+      $startBtn.textContent = '继续';
+      return;
+    }
+    if (remaining <= 0) {
+      remaining = totalSeconds;
+      updateDisplay();
+    }
+    running = true;
+    $startBtn.textContent = '暂停';
+    timerId = setInterval(tick, 1000);
+  }
+
+  function reset() {
+    stopTimer();
+    running = false;
+    remaining = totalSeconds;
+    $startBtn.textContent = '开始';
+    updateDisplay();
+    $progress.style.strokeDashoffset = 0;
+  }
+
+  $startBtn.addEventListener('click', toggle);
+  $resetBtn.addEventListener('click', reset);
+
+  $tabs.forEach(tab => {
+    tab.addEventListener('click', () => switchMode(tab.dataset.mode));
+  });
+
+  // 请求通知权限
+  if (Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+
+  document.title = '番茄钟';
+  updateDisplay();
+</script>
+</body>
+</html>
